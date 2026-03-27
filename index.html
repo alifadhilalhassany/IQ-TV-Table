@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم المباريات - IQ TV</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2, h3 { color: #e50914; text-align: center; }
+        input { width: 100%; padding: 12px; margin: 8px 0 15px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 1rem; }
+        button { background-color: #e50914; color: white; border: none; padding: 12px; width: 100%; border-radius: 8px; font-size: 1.1rem; cursor: pointer; transition: background 0.3s; font-weight: bold; }
+        button:hover { background-color: #b20710; }
+        .match-item { background: #f9f9f9; padding: 15px; margin-top: 10px; border-radius: 8px; border: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+        .match-info { flex-grow: 1; }
+        .delete-btn { background-color: #333; width: auto; padding: 8px 15px; margin-right: 15px; font-size: 0.9rem; }
+        .delete-btn:hover { background-color: #000; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>إضافة مباراة جديدة</h2>
+    <input type="text" id="teamA" placeholder="الفريق الأول (مثال: ريال مدريد)">
+    <input type="text" id="teamB" placeholder="الفريق الثاني (مثال: برشلونة)">
+    <input type="text" id="time" placeholder="وقت المباراة (مثال: 10:00 PM)">
+    <input type="text" id="channel" placeholder="القناة الناقلة (مثال: Bein Sports 1)">
+    <input type="text" id="link" placeholder="رابط البث (مثال: go:b1)">
+    <button id="addMatchBtn">إضافة المباراة</button>
+
+    <h3 style="margin-top: 40px;">المباريات الحالية</h3>
+    <div id="scheduleList">جاري التحميل...</div>
+</div>
+
+<script type="module">
+    // استدعاء مكتبات فايربيس
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    // معلومات الربط الخاصة بيك
+    const firebaseConfig = {
+        apiKey: "AIzaSyBKiMR2k-WuaDOyq2S2iBlizWj4rgHY8Po",
+        authDomain: "iqtvapp.firebaseapp.com",
+        projectId: "iqtvapp",
+        storageBucket: "iqtvapp.firebasestorage.app",
+        messagingSenderId: "570514402855",
+        appId: "1:570514402855:web:2abf58b4da1b859955e802",
+        measurementId: "G-M43F3FZS4X"
+    };
+
+    // تشغيل فايربيس وقاعدة البيانات
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const scheduleList = document.getElementById('scheduleList');
+    const matchesCol = collection(db, "matches"); // اسم الجدول بقاعدة البيانات
+
+    // دالة جلب وعرض المباريات
+    async function loadMatches() {
+        scheduleList.innerHTML = "جاري التحميل...";
+        try {
+            const querySnapshot = await getDocs(matchesCol);
+            let html = "";
+            querySnapshot.forEach((doc) => {
+                const m = doc.data();
+                html += `
+                    <div class="match-item">
+                        <div class="match-info">
+                            <strong>${m.teamA} ضد ${m.teamB}</strong><br>
+                            <small>الوقت: ${m.time} | القناة: ${m.channel}</small>
+                        </div>
+                        <button class="delete-btn" data-id="${doc.id}">حذف</button>
+                    </div>
+                `;
+            });
+            scheduleList.innerHTML = html || "<div style='text-align:center;'>لا توجد مباريات حالياً</div>";
+            
+            // إضافة حدث الحذف للأزرار
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    if(confirm("هل أنت متأكد من الحذف؟")) {
+                        const id = e.target.getAttribute('data-id');
+                        await deleteDoc(doc(db, "matches", id));
+                        loadMatches(); // تحديث القائمة
+                    }
+                });
+            });
+        } catch (error) {
+            console.error(error);
+            scheduleList.innerHTML = "حدث خطأ في جلب البيانات.";
+        }
+    }
+
+    // إضافة مباراة جديدة
+    document.getElementById('addMatchBtn').addEventListener('click', async () => {
+        const teamA = document.getElementById('teamA').value;
+        const teamB = document.getElementById('teamB').value;
+        const time = document.getElementById('time').value;
+        const channel = document.getElementById('channel').value;
+        const link = document.getElementById('link').value;
+
+        if(!teamA || !teamB || !time) {
+            alert("يرجى تعبئة الحقول الأساسية!");
+            return;
+        }
+
+        document.getElementById('addMatchBtn').innerText = "جاري الإضافة...";
+        
+        try {
+            await addDoc(matchesCol, {
+                teamA: teamA,
+                teamB: teamB,
+                time: time,
+                channel: channel,
+                link: link,
+                createdAt: new Date() // لحفظ وقت الإضافة
+            });
+            
+            // تفريغ الحقول بعد الإضافة
+            document.getElementById('teamA').value = "";
+            document.getElementById('teamB').value = "";
+            document.getElementById('time').value = "";
+            document.getElementById('channel').value = "";
+            document.getElementById('link').value = "";
+            
+            alert("تمت الإضافة بنجاح!");
+            loadMatches();
+        } catch (error) {
+            console.error("خطأ:", error);
+            alert("حدث خطأ أثناء الإضافة.");
+        } finally {
+            document.getElementById('addMatchBtn').innerText = "إضافة المباراة";
+        }
+    });
+
+    // تحميل المباريات عند فتح الصفحة
+    loadMatches();
+</script>
+
+</body>
+</html>
